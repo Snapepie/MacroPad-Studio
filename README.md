@@ -9,6 +9,7 @@ A small six-key macropad you can build yourself, and the Windows app that config
 ## Contents
 
 - [What it can do](#what-it-can-do)
+- [3D printing files and drawing](#3d-printing-files-and-drawing)
 - [Installation](#installation)
 - [Using the app](#using-the-app)
 - [How it works](#how-it-works)
@@ -29,6 +30,15 @@ A small six-key macropad you can build yourself, and the Windows app that config
 - **Diagnostics:** shows live which key the macropad has registered, which helps to find a bad solder joint.
 
 The actions are stored on the Pico itself. Once uploaded, they also work on a computer without the app.
+
+## 3D printing files and drawing
+
+- **[macropad-print.stl](hardware/macropad-print.stl):** ready to print. It has the three parts you need (case, front panel and lid) laid flat side by side. They take up 146 × 94 mm on the print bed. GitHub shows the model in 3D when you open the link.
+- **[Separate parts](hardware/stl):** the same parts one by one, plus optional extras.
+- **[Drawing with dimensions](hardware/macropad-drawing.pdf):** the lid in PDF, which also gives the outer size of the case.
+- **[STEP model](hardware/macropad-case.step):** for editing in a CAD program.
+
+The [build guide](docs/BUILD.md#2-print-the-case) has printing tips.
 
 ## Installation
 
@@ -104,7 +114,7 @@ flowchart LR
 | --- | --- |
 | [`app`](app) | Source of the Windows app (Python, Tkinter) |
 | [`firmware`](firmware) | `code.py` with the default actions, ready to copy to the Pico |
-| [`hardware`](hardware) | STL files for printing, a STEP model for editing, and a drawing of the lid |
+| [`hardware`](hardware) | STL files for printing, a STEP model for editing, a drawing with dimensions, and the original exports |
 | [`docs`](docs) | Build guide and images |
 | [`tests`](tests) | Automated checks |
 

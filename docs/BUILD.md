@@ -34,7 +34,9 @@ The knob and LEDs from the render are optional and only decorative for now, beca
 
 *An earlier version of the design. The printed parts differ in details.*
 
-The finished case measures 48 × 93.4 × 22.5 mm without keycaps. All files are in [`hardware/stl`](../hardware/stl), in millimetres.
+The finished case measures 48 × 93.4 × 22.5 mm without keycaps. All files are in millimetres.
+
+**The quickest way:** print [`macropad-print.stl`](../hardware/macropad-print.stl). It contains all three parts you need, laid flat side by side, and takes up 146 × 94 mm on the print bed. To print the parts one at a time, or in different colours, use the separate files below.
 
 **Always needed**
 
@@ -53,9 +55,16 @@ The finished case measures 48 × 93.4 × 22.5 mm without keycaps. All files are 
 | [`support-frame.stl`](../hardware/stl/support-frame.stl) | 38 × 85 × 2 | Ledge under the front panel. It is 1.6 mm longer than the inside of the case, so trim it before gluing |
 | [`flat-plate.stl`](../hardware/stl/flat-plate.stl) | 38 × 83.4 × 1.25 | Thin plate with seven switch cutouts, an alternative to experiment with |
 
-To change the design, open [`macropad-case.step`](../hardware/macropad-case.step) in any CAD program. It contains the parts above, some of them more than once, laid out side by side. The [lid drawing](../hardware/lid-drawing.pdf) has exact dimensions.
+To change the design, open [`macropad-case.step`](../hardware/macropad-case.step) in any CAD program. It contains the parts above, some of them more than once, laid out side by side. The original exports from Shapr3D are in [`hardware/original`](../hardware/original). They contain every part in one file, some more than once or standing upright, so they are not meant for printing directly.
 
-Printing tips:
+### Drawing with dimensions
+
+The drawing shows the lid. The case has the same outline and wall thickness. Click the image to open the [PDF](../hardware/macropad-drawing.pdf).
+
+[![Drawing of the lid with dimensions in millimetres](images/drawing.png)](../hardware/macropad-drawing.pdf)
+
+### Printing tips
+
 
 - PLA or PETG with 0.2 mm layers is a sensible starting point.
 - The files are already laid flat. Print the front panel with its flat side down.
