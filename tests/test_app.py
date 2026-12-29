@@ -1,6 +1,7 @@
 """Checks for the code generator and port detection. No macropad is needed."""
 import ast
 import copy
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
+import macropad_i18n as i18n
 import macropad_studio as app
 
 
@@ -44,6 +46,35 @@ class Generator(unittest.TestCase):
 
     def test_empty_text_is_valid(self):
         ast.parse(app.code_for(profile_with({"type": "text", "text": "", "keypad_slash": True})))
+
+
+class Translations(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language("en")
+
+    def test_every_text_has_a_translation_with_the_same_placeholders(self):
+        texts = {t for group in (app.KEYS, app.MEDIA) for t in group}
+        texts |= {name for name, _code in app.MODIFIERS} | set(app.KEY_NAMES.values())
+        for name in ("macropad_studio.py", "macropad_ui.py"):
+            tree = ast.parse((ROOT / "app" / name).read_text(encoding="utf-8"))
+            calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "tr"]
+            texts |= {c.value for n in calls for c in ast.walk(n.args[0]) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+        for text in texts:
+            with self.subTest(text=text):
+                if re.search("[^ -~←-⟿⌀-⏿]", text):
+                    self.assertIn(text, i18n.ENGLISH)
+                self.assertEqual(text.count("{}"), i18n.ENGLISH.get(text, text).count("{}"))
+
+    def test_firmware_does_not_depend_on_language(self):
+        outputs = set()
+        for language in ("cs", "en"):
+            i18n.set_language(language)
+            outputs.add(app.code_for(app.DEFAULT_PROFILE))
+        self.assertEqual(len(outputs), 1)
+
+    def test_custom_layer_names_are_kept(self):
+        self.assertEqual(app.layer_names({"layer_names": ["Work", "Games"]}), ["Work", "Games"])
+        self.assertEqual(app.layer_names({}), ["Layer 1", "Layer 2"])
 
 
 class PortDetection(unittest.TestCase):

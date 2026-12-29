@@ -25,6 +25,7 @@ A small six-key macropad you can build yourself, and the Windows app that config
 - **Shortcuts:** any key with any combination of Ctrl, Shift, Alt and Win, including the right-hand ones.
 - **Text:** types a piece of text, including Enter and Backspace.
 - **Media:** play/pause, previous and next track, mute, volume up and down.
+- **English and Czech:** switch the language at the top of the window.
 - **Diagnostics:** shows live which key the macropad has registered, which helps to find a bad solder joint.
 
 The actions are stored on the Pico itself. Once uploaded, they also work on a computer without the app.
@@ -40,36 +41,39 @@ The file is not digitally signed, so Windows may warn you about an unknown publi
 
 ## Using the app
 
-**The app is currently in Czech only.** An English version is planned. Until then, this table translates the controls:
-
-| In the app | Meaning |
-| --- | --- |
-| Vrstva 1 / Vrstva 2 | Layer 1 / Layer 2 |
-| Zkratka / Text / Multimédia | Shortcut / Text / Media |
-| Vybrat klávesu | Choose a key |
-| Vložit ⌫ Backspace | Insert a Backspace into the text |
-| Lomítko / posílat z numerické klávesnice | Send `/` as the numeric keypad key |
-| Vrátit změny | Undo changes to this key |
-| Nahrát do Pica | Upload to the Pico |
-| Diagnostika | Diagnostics |
-| Připojit / Odpojit | Connect / Disconnect |
-| Spouštět s Windows | Start with Windows |
+![A key set to a media action](docs/images/app-media.png)
 
 To set up a key:
 
 1. Connect the macropad over USB. The app finds it on its own.
 2. Pick a layer and a key on the left. The on-screen keys show what they do.
 3. On the right, choose the type of action:
-   - **Zkratka (shortcut):** click the field and press the shortcut, or put it together with the buttons below.
-   - **Text:** write what the key should type. A new line means Enter.
-   - **Multimédia (media):** click a tile.
-4. Click **Nahrát do Pica** (upload). The Pico restarts with the new actions.
+   - **Shortcut:** click the field and press the shortcut, or put it together with the buttons below.
+   - **Text:** write what the key should type. A new line means Enter, and **Insert ⌫ Backspace** adds a Backspace.
+   - **Media:** click a tile.
+4. Click **Upload to Pico**. The Pico restarts with the new actions.
 
-Changes are saved on the computer as you make them, but the macropad only gets them when you upload.
+Changes are saved on the computer as you make them, but the macropad only gets them when you upload. **Undo changes** returns a key to how it was when you selected it.
+
+![A key set to a shortcut](docs/images/app-shortcut.png)
+
+### Language
+
+Switch between Czech (**CZ**) and English (**EN**) at the top of the window. The app changes straight away and remembers your choice. On the first start it uses Czech if Windows has Czech or Slovak regional settings, and English otherwise.
+
+### Layer names
+
+You can give the layers your own names. Close the app, open `%APPDATA%\MacroPadStudio\profil.json` in a text editor and add this line after the first `{`:
+
+```json
+  "layer_names": ["Work", "Games"],
+```
 
 ### Diagnostics
 
-Click **Diagnostika**, then **Připojit**, and press keys on the macropad. Each registered key lights up on screen. Only one program can use the serial port at a time, so close Thonny or any other serial monitor first. If the app can't find the port, choose it by hand next to the connect button.
+![Diagnostics with a pressed key lit up](docs/images/app-diagnostics.png)
+
+Click **Diagnostics**, then **Connect**, and press keys on the macropad. Each registered key lights up on screen. Only one program can use the serial port at a time, so close Thonny or any other serial monitor first. If the app can't find the port, choose it by hand next to the **Connect** button.
 
 ## How it works
 

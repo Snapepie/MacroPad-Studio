@@ -144,7 +144,7 @@ Download MacroPad Studio, set up your keys and upload them. The [README](../READ
 
 ## Troubleshooting
 
-Open diagnostics in the app (**Diagnostika**, then **Připojit**) and press every key. What fails together points to the cause:
+Open diagnostics in the app (**Diagnostics**, then **Connect**) and press every key. What fails together points to the cause:
 
 | Not working | Check |
 | --- | --- |

@@ -1,7 +1,7 @@
 """MacroPad Studio – local Windows editor for a 2x3 CircuitPython macro pad.
 
 No network access is used.  The app writes code.py only after the user presses
-"Nahrát do Pica" and a CIRCUITPY drive is detected.
+the upload button and a CIRCUITPY drive is detected.
 """
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ import tkinter as tk
 from queue import Empty, Queue
 from pathlib import Path
 
+import macropad_i18n as i18n
 import macropad_ui as ui
+from macropad_i18n import tr
 
 try:
     import serial
@@ -32,7 +34,6 @@ PROFILE_PATH = APP_DIR / "profil.json"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 EDITOR_WIDTH = 504
 ADAFRUIT_VID = 0x239A  # pod tímhle výrobcem se hlásí desky s CircuitPythonem
-LAYERS = ["Vrstva 1", "Vrstva 2"]
 BUTTONS = [
     ("A", (0, 0)), ("B", (0, 1)), ("C", (0, 2)),
     ("D", (1, 0)), ("E", (1, 1)), ("F", (1, 2)),
@@ -106,7 +107,7 @@ def held_modifiers():
 
 def key_labels():
     """Popisky podle rozložení ve Windows, aby název odpovídal klávese, kterou uživatel vidí."""
-    labels = {k: KEY_NAMES.get(k, k) for group in KEYS.values() for k in group}
+    labels = {k: tr(KEY_NAMES.get(k, k)) for group in KEYS.values() for k in group}
     translate = ctypes.windll.user32.MapVirtualKeyW if os.name == "nt" else None
     for scan, key in SCAN_KEYS.items():
         vk = translate(scan, 1) if translate else 0
@@ -136,11 +137,11 @@ MEDIA_ICONS = {
 def describe(action):
     """(ikona, krátký popis) akce pro klávesu na obrazovce."""
     if action["type"] == "media":
-        return MEDIA_ICONS[action["media"]], MEDIA_LABELS[action["media"]]
+        return MEDIA_ICONS[action["media"]], tr(MEDIA_LABELS[action["media"]])
     if action["type"] == "text":
         text = action["text"].replace("\b", "⌫").replace("\n", "⏎")
-        return "", (text if len(text) <= 24 else text[:23] + "…") or "Bez akce"
-    names = [MODIFIER_SHORT[m] for m in action["modifiers"]] + [KEY_LABELS[action["key"]]]
+        return "", (text if len(text) <= 24 else text[:23] + "…") or tr("Bez akce")
+    names = [tr(MODIFIER_SHORT[m]) for m in action["modifiers"]] + [KEY_LABELS[action["key"]]]
     if sum(map(len, names)) > 13:  # dlouhá zkratka: každá klávesa na svém řádku
         return "", " +\n".join(names)
     return "", " + ".join(names)
@@ -165,6 +166,12 @@ DEFAULT_PROFILE = {
 
 def profile_key(pos):
     return f"{pos[0]},{pos[1]}"
+
+
+def layer_names(profile):
+    """Vlastní názvy vrstev jdou zapsat do profilu jako "layer_names": ["…", "…"]."""
+    names = profile.get("layer_names")
+    return names if isinstance(names, list) and len(names) == 2 else [tr("Vrstva {}", 1), tr("Vrstva {}", 2)]
 
 
 def load_profile():
@@ -299,6 +306,7 @@ class Studio(tk.Tk):
         ui.dark_titlebar(self)
 
         self.profile = load_profile()
+        self.use_language(self.profile.get("language"))
         self.selected = (0, 0)
         self.layer = self.profile.get("layer", 0)
         self.kind = "shortcut"
@@ -325,6 +333,40 @@ class Studio(tk.Tk):
 
     # --- sestavení okna ----------------------------------------------------
 
+    def use_language(self, code):
+        global KEY_LABELS
+        i18n.set_language(code)
+        KEY_LABELS = key_labels()
+
+    def change_language(self, code):
+        """Postaví okno znovu v jiném jazyce; rozdělaná práce zůstane."""
+        self.stop_recording()
+        self.close_picker()
+        self.on_text()
+        self.profile["language"] = code
+        self.save_profile()
+        self.use_language(code)
+        kind, key, modifiers = self.kind, self.key, self.modifiers
+        diagnostics, log = bool(self.diagnostics.winfo_manager()), self.log.get("1.0", "end-1c")
+        focused = self.focus_get() is self.language_picker
+        self.notice = None
+        self.root_frame.destroy()
+        self.build()
+        self.load_editor()
+        self.kind, self.key, self.modifiers = kind, key, modifiers
+        self.kind_picker.set(kind)
+        self.show_kind()
+        self.refresh()
+        self.set_port(self.port)
+        if log:
+            self.write_log(log)
+        if self.serial_stop:
+            self.console_button.set_text(tr("Odpojit"))
+        if diagnostics:
+            self.toggle_diagnostics()
+        if focused:
+            self.language_picker.focus_set()
+
     def label(self, parent, text="", size=13, kind="text", color=ui.TEXT, **options):
         return tk.Label(parent, text=text, bg=parent.cget("bg"), fg=color, font=ui.font(kind, size),
                         bd=0, padx=0, pady=0, **options)
@@ -334,14 +376,17 @@ class Studio(tk.Tk):
 
     def build(self):
         px = ui.px
-        root = self.frame(self)
+        root = self.root_frame = self.frame(self)
         root.pack(fill="both", expand=True, padx=px(32))
 
         header = self.frame(root)
         header.pack(fill="x", pady=(px(20), px(24)))
         self.label(header, "MacroPad Studio", 15, "semi").pack(side="left")
-        self.diagnostics_button = ui.Button(header, "Diagnostika", self.toggle_diagnostics, "ghost", height=34)
+        self.diagnostics_button = ui.Button(header, tr("Diagnostika"), self.toggle_diagnostics, "ghost", height=34)
         self.diagnostics_button.pack(side="right")
+        self.language_picker = ui.Segmented(header, i18n.LANGUAGES, lambda code: self.after_idle(self.change_language, code), 92, height=34)
+        self.language_picker.set(i18n.language)
+        self.language_picker.pack(side="right", padx=(px(6), px(8)))
         self.connection = self.label(header, color=ui.MUTED)
         self.connection.pack(side="right", padx=(0, px(14)))
         self.connection_dot = self.label(header, "●", 11, color=ui.FAINT)
@@ -349,9 +394,9 @@ class Studio(tk.Tk):
 
         footer = self.frame(root)
         footer.pack(side="bottom", fill="x", pady=(px(16), px(20)))
-        self.startup = ui.Switch(footer, "Spouštět s Windows", self.set_startup, self.is_startup_enabled())
+        self.startup = ui.Switch(footer, tr("Spouštět s Windows"), self.set_startup, self.is_startup_enabled())
         self.startup.pack(side="left")
-        self.deploy_button = ui.Button(footer, "Nahrát do Pica", self.deploy, "primary", height=42)
+        self.deploy_button = ui.Button(footer, tr("Nahrát do Pica"), self.deploy, "primary", height=42)
         self.deploy_button.pack(side="right")
         self.state_label = self.label(footer, color=ui.MUTED)
         self.state_label.pack(side="right", padx=(0, px(18)))
@@ -362,7 +407,7 @@ class Studio(tk.Tk):
         left = self.frame(body)
         left.pack(side="left", anchor="n")
         pad_width, pad_height = 404, 268
-        self.layer_picker = ui.Segmented(left, [(name, i) for i, name in enumerate(LAYERS)], self.switch_layer, pad_width)
+        self.layer_picker = ui.Segmented(left, [(name, i) for i, name in enumerate(layer_names(self.profile))], self.switch_layer, pad_width)
         self.layer_picker.set(self.layer)
         self.layer_picker.pack(anchor="w")
         pad = tk.Canvas(left, width=px(pad_width), height=px(pad_height), bg=ui.BG, bd=0, highlightthickness=0)
@@ -376,7 +421,7 @@ class Studio(tk.Tk):
             key = ui.PadKey(grid, name, lambda p=pos: self.select(p))
             key.grid(row=pos[0], column=pos[1], padx=px(5), pady=px(5))
             self.button_widgets[pos] = key
-        self.label(left, "Na makropadu přepneš vrstvu podržením A + C na 3 sekundy.", 12, color=ui.FAINT).pack(anchor="w")
+        self.label(left, tr("Na makropadu přepneš vrstvu podržením A + C na 3 sekundy."), 12, color=ui.FAINT).pack(anchor="w")
 
         self.right = self.frame(body)
         self.right.pack(side="left", fill="both", expand=True, padx=(px(48), 0))
@@ -393,8 +438,8 @@ class Studio(tk.Tk):
         head.pack(fill="x")
         self.editor_title = self.label(head, size=24, kind="display")
         self.editor_title.pack(side="left")
-        self.undo_button = ui.Button(head, "Vrátit změny", self.undo, "ghost", icon="\ue7a7", height=34)
-        self.kind_picker = ui.Segmented(self.editor, [("Zkratka", "shortcut"), ("Text", "text"), ("Multimédia", "media")],
+        self.undo_button = ui.Button(head, tr("Vrátit změny"), self.undo, "ghost", icon="\ue7a7", height=34)
+        self.kind_picker = ui.Segmented(self.editor, [(tr("Zkratka"), "shortcut"), (tr("Text"), "text"), (tr("Multimédia"), "media")],
                                         self.switch_kind, EDITOR_WIDTH)
         self.kind_picker.pack(anchor="w", pady=(px(18), px(20)))
         self.stack = self.frame(self.editor)
@@ -406,21 +451,21 @@ class Studio(tk.Tk):
         self.recorder.pack(anchor="w")
         self.recorder.bind("<KeyPress>", self.on_record_key)
         self.recorder.bind("<FocusOut>", lambda _e: self.stop_recording(), add="+")
-        self.label(self.shortcut_panel, "Nebo ji poskládej ručně", color=ui.MUTED).pack(anchor="w", pady=(px(22), px(10)))
+        self.label(self.shortcut_panel, tr("Nebo ji poskládej ručně"), color=ui.MUTED).pack(anchor="w", pady=(px(22), px(10)))
         rows = [self.frame(self.shortcut_panel) for _ in range(2)]
         for row in rows:
             row.pack(anchor="w", pady=(0, px(8)))
         self.chips = {}
         for index, (name, code) in enumerate(MODIFIERS):
-            chip = ui.Button(rows[index // 4], name, lambda c=code: self.toggle_modifier(c), "chip", height=34)
+            chip = ui.Button(rows[index // 4], tr(name), lambda c=code: self.toggle_modifier(c), "chip", height=34)
             chip.pack(side="left", padx=(0, px(8)))
             self.chips[code] = chip
-        self.key_button = ui.Button(self.shortcut_panel, "Vybrat klávesu", self.open_key_picker, "soft", icon="\ue765")
+        self.key_button = ui.Button(self.shortcut_panel, tr("Vybrat klávesu"), self.open_key_picker, "soft", icon="\ue765")
         self.key_button.pack(anchor="w", pady=(px(8), 0))
 
         # Text
         self.text_panel = self.frame(self.stack)
-        self.label(self.text_panel, "Co má tlačítko napsat", color=ui.MUTED).pack(anchor="w", pady=(0, px(10)))
+        self.label(self.text_panel, tr("Co má tlačítko napsat"), color=ui.MUTED).pack(anchor="w", pady=(0, px(10)))
         box = ui.TextBox(self.text_panel, 124, ui.font("mono", 14), EDITOR_WIDTH, undo=True)
         box.pack(anchor="w")
         self.text_value = box.text
@@ -429,9 +474,9 @@ class Studio(tk.Tk):
         self.text_value.bind("<Control-BackSpace>", lambda _e: self.insert_backspace())
         tools = self.frame(self.text_panel)
         tools.pack(anchor="w", fill="x", pady=(px(10), 0))
-        ui.Button(tools, "Vložit ⌫ Backspace", self.insert_backspace, "soft", height=34).pack(side="left")
-        self.label(tools, "Nový řádek = Enter", 12, color=ui.FAINT).pack(side="left", padx=(px(14), 0))
-        self.slash_switch = ui.Switch(self.text_panel, "Lomítko / posílat z numerické klávesnice", lambda _v: self.on_text(force=True), True)
+        ui.Button(tools, tr("Vložit ⌫ Backspace"), self.insert_backspace, "soft", height=34).pack(side="left")
+        self.label(tools, tr("Nový řádek = Enter"), 12, color=ui.FAINT).pack(side="left", padx=(px(14), 0))
+        self.slash_switch = ui.Switch(self.text_panel, tr("Lomítko / posílat z numerické klávesnice"), lambda _v: self.on_text(force=True), True)
         self.text_hint = self.label(self.text_panel, size=12, color=ui.FAINT, justify="left", anchor="w", wraplength=px(EDITOR_WIDTH))
         self.text_hint.pack(side="top", anchor="w", pady=(px(14), 0))
 
@@ -439,20 +484,20 @@ class Studio(tk.Tk):
         self.media_panel = self.frame(self.stack)
         self.media_tiles = {}
         for index, (name, code) in enumerate(MEDIA.items()):
-            tile = ui.MediaTile(self.media_panel, MEDIA_ICONS[code], name, lambda c=code: self.choose_media(c))
+            tile = ui.MediaTile(self.media_panel, MEDIA_ICONS[code], tr(name), lambda c=code: self.choose_media(c))
             tile.grid(row=index // 3, column=index % 3, padx=(0, px(12)), pady=(0, px(12)))
             self.media_tiles[code] = tile
 
     def build_diagnostics(self):
         px = ui.px
         self.diagnostics = self.frame(self.right)
-        self.label(self.diagnostics, "Diagnostika", 24, "display").pack(anchor="w")
-        self.label(self.diagnostics, "Připoj se k Picu a mačkej tlačítka. Stisknuté se vlevo rozsvítí.", color=ui.MUTED).pack(anchor="w", pady=(px(6), px(18)))
+        self.label(self.diagnostics, tr("Diagnostika"), 24, "display").pack(anchor="w")
+        self.label(self.diagnostics, tr("Připoj se k Picu a mačkej tlačítka. Stisknuté se vlevo rozsvítí."), color=ui.MUTED).pack(anchor="w", pady=(px(6), px(18)))
         controls = self.frame(self.diagnostics)
         controls.pack(fill="x")
-        self.console_button = ui.Button(controls, "Připojit", self.toggle_console, "soft")
+        self.console_button = ui.Button(controls, tr("Připojit"), self.toggle_console, "soft")
         self.console_button.pack(side="left")
-        self.port_button = ui.Button(controls, "Port: automaticky", self.open_port_picker, "ghost")
+        self.port_button = ui.Button(controls, tr("Port: {}", tr("automaticky")), self.open_port_picker, "ghost")
         self.port_button.pack(side="left", padx=(px(8), 0))
         box = ui.TextBox(self.diagnostics, 200, ui.font("mono", 12), state="disabled")
         box.pack(fill="both", expand=True, pady=(px(14), px(18)))
@@ -515,7 +560,7 @@ class Studio(tk.Tk):
     def refresh(self):
         """Překreslí vše, co závisí na profilu."""
         name = next(n for n, p in BUTTONS if p == self.selected)
-        self.editor_title.config(text=f"Tlačítko {name}")
+        self.editor_title.config(text=tr("Tlačítko {}", name))
         for pos, key in self.button_widgets.items():
             icon, summary = describe(self.profile["macros"][profile_key(pos)][self.layer])
             key.show(icon, summary, pos == self.selected)
@@ -524,10 +569,10 @@ class Studio(tk.Tk):
         else:
             self.undo_button.pack_forget()
         if not self.recording:
-            self.recorder.show([MODIFIER_SHORT[m] for m in self.modifiers] + ([KEY_LABELS[self.key]] if self.key else []))
+            self.recorder.show([tr(MODIFIER_SHORT[m]) for m in self.modifiers] + ([KEY_LABELS[self.key]] if self.key else []))
         for code, chip in self.chips.items():
             chip.set_selected(code in self.modifiers)
-        self.key_button.set_text(f"Klávesa: {KEY_LABELS[self.key]}" if self.key else "Vybrat klávesu")
+        self.key_button.set_text(tr("Klávesa: {}", KEY_LABELS[self.key]) if self.key else tr("Vybrat klávesu"))
         action = self.macro()
         for code, tile in self.media_tiles.items():
             tile.set_selected(action["type"] == "media" and action["media"] == code)
@@ -557,7 +602,7 @@ class Studio(tk.Tk):
             PROFILE_PATH.write_text(json.dumps(self.profile, ensure_ascii=False, indent=2), encoding="utf-8")
             return True
         except OSError as error:
-            self.notify(f"Profil se nepodařilo uložit: {error.strerror or error}", ui.BAD)
+            self.notify(tr("Profil se nepodařilo uložit: {}", error.strerror or error), ui.BAD)
             return False
 
     def commit_shortcut(self):
@@ -590,7 +635,7 @@ class Studio(tk.Tk):
     def open_key_picker(self):
         self.stop_recording()
         self.close_picker()
-        groups = [(title, [(KEY_LABELS[k], k) for k in keys]) for title, keys in KEYS.items()]
+        groups = [(tr(title), [(KEY_LABELS[k], k) for k in keys]) for title, keys in KEYS.items()]
         self.picker = ui.Picker(self.key_button, groups, self.key, self.set_key)
 
     # --- záznam zkratky ----------------------------------------------------
@@ -620,7 +665,7 @@ class Studio(tk.Tk):
     def record(self, vk, extended, modifiers):
         key = key_from_windows(vk, extended)
         if not key:
-            self.recorder.show([], True, "Tuhle klávesu makropad neumí, zkus jinou")
+            self.recorder.show([], True, tr("Tuhle klávesu makropad neumí, zkus jinou"))
             return
         self.recording = False
         self.key, self.modifiers = key, list(modifiers)
@@ -665,10 +710,10 @@ class Studio(tk.Tk):
             self.slash_switch.pack_forget()
         unsupported = sorted({ch for ch in text if ch != "\n" and not " " <= ch <= "~"})
         if unsupported:
-            self.text_hint.config(text=f"Pico neumí napsat: {' '.join(unsupported)}  Použij znaky bez diakritiky.", fg=ui.BAD)
+            self.text_hint.config(text=tr("Pico neumí napsat: {}  Použij znaky bez diakritiky.", " ".join(unsupported)), fg=ui.BAD)
         else:
-            self.text_hint.config(text="Pico píše podle anglického rozložení. S českou klávesnicí ve Windows se prohodí "
-                                       "Z a Y a místo číslic vyjde +ěščřžýáí.", fg=ui.FAINT)
+            self.text_hint.config(text=tr("Pico píše podle anglického rozložení. S českou klávesnicí ve Windows se prohodí "
+                                          "Z a Y a místo číslic vyjde +ěščřžýáí."), fg=ui.FAINT)
 
     # --- Pico --------------------------------------------------------------
 
@@ -687,18 +732,18 @@ class Studio(tk.Tk):
 
     def refresh_state(self):
         connected = self.drive is not None
-        self.connection.config(text=f"Pico připojeno ({str(self.drive)[:2]})" if connected else "Pico není připojeno")
+        self.connection.config(text=tr("Pico připojeno ({})", str(self.drive)[:2]) if connected else tr("Pico není připojeno"))
         self.connection_dot.config(fg=ui.OK if connected else ui.FAINT)
         current = connected and self.pico_code == code_for(self.profile)
         self.deploy_button.set_enabled(connected and not current)
         if self.notice:
             text, color = self.notice
         elif not connected:
-            text, color = "Změny se ukládají v počítači. Pro nahrání připoj Pico.", ui.MUTED
+            text, color = tr("Změny se ukládají v počítači. Pro nahrání připoj Pico."), ui.MUTED
         elif current:
-            text, color = "V Picu je aktuální nastavení", ui.OK
+            text, color = tr("V Picu je aktuální nastavení"), ui.OK
         else:
-            text, color = "Změny čekají na nahrání", ui.ACCENT
+            text, color = tr("Změny čekají na nahrání"), ui.ACCENT
         self.state_label.config(text=text, fg=color)
 
     def notify(self, text, color):
@@ -719,7 +764,7 @@ class Studio(tk.Tk):
         drive = find_circuitpy()
         if not drive:
             self.refresh_status()
-            self.notify("Pico nebylo nalezeno. Připoj ho a zkus to znovu.", ui.BAD)
+            self.notify(tr("Pico nebylo nalezeno. Připoj ho a zkus to znovu."), ui.BAD)
             return
         try:
             target = drive / "code.py"
@@ -728,10 +773,10 @@ class Studio(tk.Tk):
             target.write_text(code_for(self.profile), encoding="utf-8", newline="\n")
         except OSError as error:
             self.refresh_status()
-            self.notify(f"Nahrání se nepovedlo: {error.strerror or error}", ui.BAD)
+            self.notify(tr("Nahrání se nepovedlo: {}", error.strerror or error), ui.BAD)
             return
         self.refresh_status()
-        self.notify("Nahráno, makropad je připravený", ui.OK)
+        self.notify(tr("Nahráno, makropad je připravený"), ui.OK)
 
     # --- diagnostika -------------------------------------------------------
 
@@ -741,7 +786,7 @@ class Studio(tk.Tk):
         (self.editor if opening else self.diagnostics).pack_forget()
         (self.diagnostics if opening else self.editor).pack(fill="both", expand=True)
         self.diagnostics_button.set_selected(opening)
-        self.diagnostics_button.set_text("Zpět k nastavení" if opening else "Diagnostika")
+        self.diagnostics_button.set_text(tr("Zpět k nastavení" if opening else "Diagnostika"))
 
     def write_log(self, message):
         self.log.config(state="normal")
@@ -758,12 +803,12 @@ class Studio(tk.Tk):
     def open_port_picker(self):
         self.close_picker()
         self.refresh_ports()
-        items = [("Automaticky", None)] + [(f"{device}  {name}", device) for device, name in self.port_map.items()]
+        items = [(tr("Automaticky"), None)] + [(f"{device}  {name}", device) for device, name in self.port_map.items()]
         self.picker = ui.Picker(self.port_button, [("", items)], self.port, self.set_port, search=False)
 
     def set_port(self, port):
         self.port = port
-        self.port_button.set_text(f"Port: {port or 'automaticky'}")
+        self.port_button.set_text(tr("Port: {}", port or tr("automaticky")))
 
     def circuitpython_port(self):
         if self.port or not list_ports:
@@ -781,25 +826,25 @@ class Studio(tk.Tk):
 
     def toggle_console(self):
         if self.serial_stop:
-            self.disconnect_console("Odpojeno.")
+            self.disconnect_console(tr("Odpojeno."))
             return
         if serial is None:
-            self.write_log("Chybí pyserial. Nainstaluj ho příkazem: py -m pip install pyserial")
+            self.write_log(tr("Chybí pyserial. Nainstaluj ho příkazem: py -m pip install pyserial"))
             return
         port = self.circuitpython_port()
         if not port:
-            self.write_log("Port Pica se nepodařilo poznat. Vyber ho ručně vedle tlačítka Připojit.")
+            self.write_log(tr("Port Pica se nepodařilo poznat. Vyber ho ručně vedle tlačítka Připojit."))
             return
         self.serial_stop, self.serial_queue = threading.Event(), Queue()
         threading.Thread(target=self.read_console, args=(port, self.serial_stop, self.serial_queue), daemon=True).start()
-        self.console_button.set_text("Odpojit")
-        self.write_log(f"Čtu výpisy z {port}")
+        self.console_button.set_text(tr("Odpojit"))
+        self.write_log(tr("Čtu výpisy z {}", port))
         self.after(100, self.drain_console)
 
     def disconnect_console(self, message):
         self.serial_stop.set()
         self.serial_stop = None
-        self.console_button.set_text("Připojit")
+        self.console_button.set_text(tr("Připojit"))
         self.write_log(message)
 
     def read_console(self, port, stop, output):
@@ -822,14 +867,20 @@ class Studio(tk.Tk):
             if kind == "line":
                 self.console_line(text)
             else:
-                self.disconnect_console(f"Port nejde otevřít nebo se odpojil: {text}")
+                self.disconnect_console(tr("Port nejde otevřít nebo se odpojil: {}", text))
 
     def console_line(self, text):
-        self.write_log(text)
-        pressed = re.search(r"Akce: \((\d), (\d)\)", text)
+        """Výpisy firmwaru jsou česky; tady se převedou do jazyka aplikace."""
+        pressed = re.search(r"Akce: \((\d), (\d)\) \| Vrstva: ([01])", text)
         key = pressed and self.button_widgets.get((int(pressed[1]), int(pressed[2])))
         if key:
             key.flash()
+            text = tr("Tlačítko {} | {}", key.name, layer_names(self.profile)[int(pressed[3])])
+        elif "KLÁVESNICE PŘIPRAVENA" in text:
+            text = tr("Makropad je připravený")
+        elif text.startswith("CHYBA"):
+            text = tr("Chyba v makropadu: {}", text.partition(":")[2].strip())
+        self.write_log(text)
 
     # --- Windows -----------------------------------------------------------
 
@@ -857,7 +908,7 @@ class Studio(tk.Tk):
                     winreg.DeleteValue(key, APP_NAME)
         except OSError as error:
             self.startup.set(not enabled)
-            self.notify(f"Spouštění s Windows nejde změnit: {error.strerror or error}", ui.BAD)
+            self.notify(tr("Spouštění s Windows nejde změnit: {}", error.strerror or error), ui.BAD)
 
     def on_close(self):
         if self.recording and "ALT" in held_modifiers():  # Alt+F4 je při záznamu zkratka, ne zavření

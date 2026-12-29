@@ -12,6 +12,8 @@ import tkinter as tk
 import zlib
 from tkinter import font as tkfont
 
+from macropad_i18n import tr
+
 BG = "#0e0f11"
 SURFACE = "#16181b"
 RAISED = "#1f2226"
@@ -347,6 +349,11 @@ class PadKey(Drawn):
         self._state(lit=True)
         self._job = self.after(260, self._unlit)
 
+    def destroy(self):
+        if self._job:
+            self.after_cancel(self._job)
+        super().destroy()
+
     def _unlit(self):
         self._job = None
         self._state(lit=False)
@@ -412,11 +419,11 @@ class Recorder(Drawn):
         self.shape(0, 0, self.w, self.h, px(13), fill, border, px(2) if self.recording or self.focused else px(1))
         middle = self.h / 2
         if self.recording:
-            self.create_text(self.w / 2, middle - px(10), text="Stiskni zkratku na klávesnici", fill=TEXT, font=font("semi", 15))
-            self.create_text(self.w / 2, middle + px(15), text=self.message or "Esc zruší záznam", fill=ACCENT, font=font("text", 12))
+            self.create_text(self.w / 2, middle - px(10), text=tr("Stiskni zkratku na klávesnici"), fill=TEXT, font=font("semi", 15))
+            self.create_text(self.w / 2, middle + px(15), text=self.message or tr("Esc zruší záznam"), fill=ACCENT, font=font("text", 12))
             return
         if not self.caps:
-            self.create_text(self.w / 2, middle, text="Klikni a stiskni zkratku", fill=MUTED, font=font("text", 14))
+            self.create_text(self.w / 2, middle, text=tr("Klikni a stiskni zkratku"), fill=MUTED, font=font("text", 14))
             return
         size = 14 if sum(map(len, self.caps)) < 22 else 12
         measure = tkfont.Font(font=font("semi", size)).measure
@@ -429,7 +436,7 @@ class Recorder(Drawn):
             self.shape(x, middle - tall // 2, wide, tall, px(8), HOVER, LINE_STRONG, bg=fill)
             self.create_text(x + wide / 2, middle, text=cap, fill=TEXT, font=font("semi", size))
             x += wide
-        hint = "Změnit"
+        hint = tr("Změnit")
         if x + px(80) < self.w:
             self.create_text(self.w - px(18), middle, text=hint, anchor="e", fill=TEXT if self.over else MUTED, font=font("text", 13))
 
@@ -476,7 +483,7 @@ class Picker(tk.Toplevel):
         self.query = tk.StringVar()
         self.entry = None
         if search:
-            tk.Label(box, text="Hledat klávesu", bg=SURFACE, fg=MUTED, font=font("text", 12)).pack(anchor="w", padx=px(12), pady=(px(10), px(2)))
+            tk.Label(box, text=tr("Hledat klávesu"), bg=SURFACE, fg=MUTED, font=font("text", 12)).pack(anchor="w", padx=px(12), pady=(px(10), px(2)))
             self.entry = tk.Entry(box, textvariable=self.query, bd=0, bg=RAISED, fg=TEXT, insertbackground=ACCENT,
                                   font=font("text", 14), highlightthickness=px(1), highlightbackground=LINE, highlightcolor=ACCENT)
             self.entry.pack(fill="x", padx=px(12), pady=(0, px(8)), ipady=px(5))
